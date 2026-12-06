@@ -1,0 +1,11 @@
+{
+  "appId": "uz.kio.qasrshooter",
+  "appName": "Qasr Shooter",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

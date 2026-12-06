@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: qasr-shooter
+    runtime: static
+    buildCommand: echo "Statik oyin, alohida yigish shart emas"
+    staticPublishPath: .
+    pullRequestPreviewsEnabled: false

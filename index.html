@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#102030" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icon-192.png" />
+  <title>Qasr Shooter</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #102030; font-family: "Segoe UI", sans-serif; touch-action: none; }
+    canvas { display: block; }
+    .hud {
+      position: fixed;
+      left: 16px;
+      top: 16px;
+      color: #143044;
+      text-shadow: 0 1px 0 rgba(255,255,255,.65);
+      max-width: min(640px, calc(100vw - 32px));
+      pointer-events: none;
+    }
+    .hud button, .hud .row { pointer-events: auto; }
+    h1 { margin: 0 0 6px; font-size: 22px; }
+    p { margin: 0 0 10px; font-size: 14px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+    button {
+      border: 0;
+      background: #5d4037;
+      color: white;
+      padding: 8px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    button.active { background: #c0392b; }
+    .credit {
+      position: fixed;
+      right: 16px;
+      bottom: 12px;
+      font-size: 12px;
+      color: #1b3a4b;
+      background: rgba(255,255,255,.72);
+      padding: 6px 10px;
+      border-radius: 8px;
+      max-width: 280px;
+    }
+    a { color: inherit; }
+    #cross {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      width: 22px;
+      height: 22px;
+      margin: -11px 0 0 -11px;
+      pointer-events: none;
+    }
+    #cross::before, #cross::after {
+      content: "";
+      position: absolute;
+      background: #fff;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, .75);
+    }
+    #cross::before { left: 10px; top: 0; width: 2px; height: 22px; }
+    #cross::after { top: 10px; left: 0; width: 22px; height: 2px; }
+    #cross[hidden] { display: none; }
+    #gunname {
+      position: fixed; right: 16px; top: 16px;
+      color: #143044; font-weight: 700;
+      text-shadow: 0 1px 0 rgba(255,255,255,.65);
+    }
+    #menu {
+      position: fixed; inset: 0; z-index: 20;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+      background: rgba(8, 20, 32, .72); color: white; text-align: center; padding: 24px;
+    }
+    #menu[hidden] { display: none; }
+    #menu h1 { margin: 0; font-size: 40px; }
+    #menu p { margin: 0 0 8px; max-width: 420px; }
+    #menu button, #touch button {
+      border: 0; border-radius: 999px; padding: 12px 18px; font-size: 16px; cursor: pointer; color: white; background: #c0392b;
+    }
+    #menu button.alt { background: #5d4037; }
+    #controls-panel { max-width: 460px; background: rgba(255,255,255,.12); border-radius: 12px; padding: 12px 16px; }
+    #controls-panel[hidden] { display: none; }
+    #touch { display: none; position: fixed; inset: 0; z-index: 15; pointer-events: none; }
+    #stick {
+      pointer-events: auto; position: absolute; left: 22px; bottom: 22px;
+      width: 128px; height: 128px; border-radius: 50%;
+      background: rgba(255,255,255,.22); border: 2px solid rgba(255,255,255,.55);
+    }
+    #knob {
+      position: absolute; left: 44px; top: 44px; width: 40px; height: 40px; border-radius: 50%; background: white;
+    }
+    #touch .actions { pointer-events: auto; position: absolute; right: 18px; bottom: 22px; display: flex; flex-direction: column; gap: 10px; }
+    #touch .actions button { width: 84px; height: 64px; border-radius: 16px; background: rgba(20,48,68,.72); }
+    #btn-fire { background: #c0392b !important; }
+    @media (pointer: coarse), (max-width: 820px) {
+      #touch { display: block; }
+      .hud { font-size: 13px; max-width: 70vw; }
+      .hud h1 { font-size: 18px; }
+      .credit { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <h1>Qasr Shooter</h1>
+    <p id="hint">WASD — yurish, sichqoncha — qarash, chap tugma — otish, Q — qurol.</p>
+    <div class="row" id="house-row">
+      <button id="btn-castle" class="active" type="button">Qasr</button>
+      <button id="btn-b" type="button">Katta uy</button>
+      <button id="btn-k" type="button">Tor uy</button>
+      <button id="btn-mini" type="button">Kichik uy</button>
+    </div>
+    <div class="row" id="cam-row">
+      <button id="cam-follow" type="button">Orqadan</button>
+      <button id="cam-eye" class="active" type="button">Ko‘z</button>
+      <button id="cam-free" type="button">Erkin</button>
+    </div>
+  </div>
+  <div id="cross" hidden></div>
+  <div id="gunname" hidden>Kichik blaster</div>
+  <div id="menu">
+    <h1>Qasr Shooter</h1>
+    <p>Birinchi shaxsdan otishma. Qasr va uylar ichiga kirib, nishonlarni uring.</p>
+    <button id="start" type="button">O‘yinni boshlash</button>
+    <button id="controls-btn" class="alt" type="button">Boshqaruv</button>
+    <button id="sound-btn" class="alt" type="button">Ovoz: yoniq</button>
+    <div id="controls-panel" hidden>
+      <p>Kompyuter: sichqoncha — qarash, chap tugma — otish, WASD — yurish, Shift — yugurish, Space — sakrash, Q — qurol.</p>
+      <p>Telefon: chap doira — yurish, o‘ng tomon — qarash, Otish / Sakrash / Qurol tugmalari.</p>
+    </div>
+  </div>
+  <div id="touch">
+    <div id="stick"><div id="knob"></div></div>
+    <div class="actions">
+      <button id="btn-swap" type="button">Qurol</button>
+      <button id="btn-jump" type="button">Sakrash</button>
+      <button id="btn-fire" type="button">Otish</button>
+    </div>
+  </div>
+  <div class="credit">
+    Qasr: Kenney Castle Kit, CC0.
+    Personaj: Vuena, CC0
+    (<a href="https://github.com/Vuena/free-low-poly-characters-cc0" target="_blank" rel="noreferrer">qahramon</a>).
+  </div>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+    const HOUSE_HEIGHT = 5.2;
+    const houses = {
+      b: { url: "models/building-type-b.glb", doorX: -1.7 },
+      k: { url: "models/building-type-k.glb", doorX: 0 },
+      mini: { url: "models/house-kenney.glb", doorX: -0.6 }
+    };
+
+    const mobile = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 820;
+    const renderer = new THREE.WebGLRenderer({ antialias: !mobile, powerPreference: "high-performance" });
+    renderer.setPixelRatio(mobile ? 1 : Math.min(devicePixelRatio, 1.5));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.shadowMap.enabled = !mobile;
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x8ecae6);
+    scene.fog = new THREE.Fog(0x8ecae6, 40, 90);
+
+    const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.08, 200);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.enabled = false;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.minDistance = 2;
+    controls.maxDistance = 48;
+
+    scene.add(new THREE.HemisphereLight(0xfff4e0, 0x4c7c3a, 1.05));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.55);
+    sun.position.set(14, 22, 10);
+    sun.castShadow = !mobile;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.near = 1;
+    sun.shadow.camera.far = 50;
+    sun.shadow.camera.left = -30;
+    sun.shadow.camera.right = 30;
+    sun.shadow.camera.top = 30;
+    sun.shadow.camera.bottom = -30;
+    sun.shadow.camera.far = 70;
+    scene.add(sun);
+    scene.add(sun.target);
+
+    const ground = new THREE.Mesh(
+      new THREE.CircleGeometry(46, 72),
+      new THREE.MeshLambertMaterial({ color: 0x6aa84f })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const loader = new GLTFLoader();
+    const keys = Object.create(null);
+    const clock = new THREE.Clock();
+    const eyePos = new THREE.Vector3();
+    const lookAt = new THREE.Vector3();
+    const camPos = new THREE.Vector3();
+
+    let house = null;
+    let houseBox = null;
+    let blocks = [];
+    const pieceCache = {};
+    let character = null;
+    let head = null;
+    let mixer = null;
+    const actions = {};
+    let currentClip = "";
+    let mode = "eye";
+    let playing = false;
+    let soundOn = true;
+    let firing = false;
+    let gunIndex = 0;
+    let lastShot = 0;
+    let stepTime = 0;
+    let stepFlip = 0;
+    const joy = { active: false, dx: 0, dy: 0 };
+    const guns = [
+      { name: "Kichik blaster", file: "models/weapons/blaster-a.glb", sound: "small", delay: 0.28, scale: 0.5 },
+      { name: "Katta blaster", file: "models/weapons/blaster-e.glb", sound: "large", delay: 0.12, scale: 0.28 }
+    ];
+    const viewmodels = [];
+    const raycaster = new THREE.Raycaster();
+    const audio = {
+      small: new Audio("audio/laserSmall_000.ogg"),
+      large: new Audio("audio/laserLarge_000.ogg"),
+      step: [new Audio("audio/footstep_grass_000.ogg"), new Audio("audio/footstep_grass_001.ogg")]
+    };
+    let camYaw = Math.PI;
+    let camPitch = 0;
+    let vy = 0;
+    let grounded = true;
+    let spaceWas = false;
+
+    const RADIUS = 0.42;
+    const WALK = 2.5;
+    const RUN = 5.2;
+    const GRAVITY = 18;
+    const JUMP = 7.2;
+
+    function setActive(row, id) {
+      row.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.id === id));
+    }
+
+    function placeHouse(model, doorX) {
+      model.scale.setScalar(1);
+      model.position.set(0, 0, 0);
+      model.updateMatrixWorld(true);
+      let box = new THREE.Box3().setFromObject(model);
+      const height = Math.max(box.getSize(new THREE.Vector3()).y, 0.001);
+      model.scale.setScalar(HOUSE_HEIGHT / height);
+      model.updateMatrixWorld(true);
+      box = new THREE.Box3().setFromObject(model);
+      const center = box.getCenter(new THREE.Vector3());
+      model.position.x -= center.x;
+      model.position.y -= box.min.y;
+      model.position.z = -box.getSize(new THREE.Vector3()).z * 0.5 - 2.2;
+      model.updateMatrixWorld(true);
+      model.traverse((obj) => {
+        if (obj.isMesh && obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((mat) => { mat.side = THREE.DoubleSide; });
+        }
+      });
+      if (!model.userData.doorCut) {
+        cutFrontDoor(model, doorX);
+        model.userData.doorCut = true;
+      }
+      const oldLights = [];
+      model.traverse((obj) => { if (obj.isPointLight) oldLights.push(obj); });
+      oldLights.forEach((obj) => obj.parent.remove(obj));
+      box = new THREE.Box3().setFromObject(model);
+      const size = box.getSize(new THREE.Vector3());
+      const mid = box.getCenter(new THREE.Vector3());
+      houseBox = null;
+      blocks = [];
+      const thickness = 0.35;
+      const gap = 0.8;
+      const doorCenter = mid.x + doorX;
+      const front = model.userData.wallZ || box.max.z;
+      addBlock(box.min.x, box.max.x, box.min.z, box.min.z + thickness);
+      addBlock(box.min.x, box.min.x + thickness, box.min.z, box.max.z);
+      addBlock(box.max.x - thickness, box.max.x, box.min.z, box.max.z);
+      addBlock(box.min.x, doorCenter - gap, front - 0.25, front + 0.25);
+      addBlock(doorCenter + gap, box.max.x, front - 0.25, front + 0.25);
+      if (character) character.position.set(doorCenter, 0, front + 2.6);
+      const lamp = new THREE.PointLight(0xfff0d0, 18, Math.max(size.x, size.z) * 1.4, 2);
+      lamp.position.set(mid.x, 2.1, mid.z);
+      model.attach(lamp);
+      if (character) camYaw = Math.PI;
+    }
+
+    function addBlock(minx, maxx, minz, maxz) {
+      blocks.push({ minx, maxx, minz, maxz });
+    }
+
+    function cutFrontDoor(model, doorX) {
+      const box = new THREE.Box3().setFromObject(model);
+      const mid = box.getCenter(new THREE.Vector3());
+      const point = new THREE.Vector3();
+      const bins = new Map();
+      model.traverse((obj) => {
+        if (!obj.isMesh || !obj.geometry.attributes.position) return;
+        const pos = obj.geometry.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          point.fromBufferAttribute(pos, i);
+          obj.localToWorld(point);
+          if (point.y < 0.35 || point.y > 2.15) continue;
+          const key = Math.round(point.z * 20);
+          bins.set(key, (bins.get(key) || 0) + 1);
+        }
+      });
+      let wallZ = box.max.z;
+      let best = 0;
+      for (const [key, count] of bins) {
+        const z = key / 20;
+        if (z < mid.z) continue;
+        if (count > best) {
+          best = count;
+          wallZ = z;
+        }
+      }
+      const door = {
+        minX: mid.x + doorX - 0.7,
+        maxX: mid.x + doorX + 0.7,
+        minY: box.min.y - 0.05,
+        maxY: box.min.y + 2.2,
+        z: wallZ - 0.12
+      };
+      model.userData.wallZ = wallZ;
+      model.traverse((obj) => {
+        if (!obj.isMesh || !obj.geometry) return;
+        const src = obj.geometry.index ? obj.geometry : obj.geometry.toNonIndexed();
+        if (!src.index) return;
+        const pos = src.attributes.position;
+        const index = src.index;
+        const keep = [];
+        const tri = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+        for (let i = 0; i < index.count; i += 3) {
+          let inside = 0;
+          for (let k = 0; k < 3; k++) {
+            point.fromBufferAttribute(pos, index.getX(i + k));
+            obj.localToWorld(point);
+            tri[k].copy(point);
+            if (point.z > door.z && point.x > door.minX && point.x < door.maxX && point.y < door.maxY && point.y > door.minY) inside++;
+          }
+          const normal = tri[1].clone().sub(tri[0]).cross(tri[2].clone().sub(tri[0]));
+          const vertical = Math.abs(normal.y) < Math.abs(normal.z) && Math.abs(normal.y) < normal.length() * 0.65;
+          if (inside < 3 || !vertical) keep.push(index.getX(i), index.getX(i + 1), index.getX(i + 2));
+        }
+        const geom = src.clone();
+        geom.setIndex(keep);
+        obj.geometry = geom;
+      });
+    }
+
+    function loadPiece(name) {
+      if (pieceCache[name]) return Promise.resolve(pieceCache[name]);
+      return new Promise((resolve, reject) => {
+        loader.load("models/castle/" + name + "-plain.glb", (gltf) => {
+          gltf.scene.traverse((obj) => {
+            if (obj.isMesh) {
+              obj.castShadow = true;
+              obj.receiveShadow = true;
+            }
+          });
+          pieceCache[name] = gltf.scene;
+          resolve(gltf.scene);
+        }, undefined, reject);
+      });
+    }
+
+    function showCastle() {
+      setActive(document.getElementById("house-row"), "btn-castle");
+      const names = ["wall", "wall-doorway", "ground", "tower-square-mid-open", "tower-square-mid-windows", "tower-square-top-roof-high", "flag"];
+      Promise.all(names.map(loadPiece)).then(() => {
+        if (house) scene.remove(house);
+        const group = new THREE.Group();
+        const SCALE = 2.6;
+        group.scale.setScalar(SCALE);
+        group.rotation.y = Math.PI;
+        group.position.set(3 * SCALE, 0, 3.2);
+        const spots = [];
+        const add = (name, x, y, z, ry) => spots.push({ name, x, y, z, ry });
+        const wall = (x, z, ry) => add("wall", x, 0, z, ry);
+        const gate = (x, z, ry) => add("wall-doorway", x, 0, z, ry);
+        const tower = (x, z, ry) => {
+          add("tower-square-mid-open", x, 0, z, ry);
+          add("tower-square-mid-windows", x, 1, z, ry);
+          add("tower-square-mid-windows", x, 2, z, ry);
+          add("tower-square-top-roof-high", x, 3, z, ry);
+          add("flag", x, 3.6, z, ry);
+        };
+
+        for (const x of [1, 2, 4, 5]) wall(x, 0, 0);
+        gate(3, 0, 0);
+        for (const x of [1, 2, 4, 5]) wall(x, 6, Math.PI);
+        gate(3, 6, Math.PI);
+        for (const z of [1, 2, 4, 5]) wall(0, z, Math.PI / 2);
+        gate(0, 3, Math.PI / 2);
+        for (const z of [1, 2, 4, 5]) wall(6, z, -Math.PI / 2);
+        gate(6, 3, -Math.PI / 2);
+
+        for (const x of [1, 5]) wall(x, 3, 0);
+        gate(2, 3, 0);
+        gate(4, 3, 0);
+        for (const z of [1, 5]) wall(3, z, Math.PI / 2);
+        gate(3, 2, Math.PI / 2);
+        gate(3, 4, Math.PI / 2);
+
+        tower(0, 0, Math.PI / 4);
+        tower(6, 0, -Math.PI / 4);
+        tower(0, 6, Math.PI * 0.75);
+        tower(6, 6, -Math.PI * 0.75);
+
+        for (let x = 1; x <= 5; x++) {
+          for (let z = 1; z <= 5; z++) add("ground", x, 0.02, z, 0);
+        }
+
+        for (const spot of spots) {
+          const mesh = pieceCache[spot.name].clone(true);
+          mesh.position.set(spot.x, spot.y, spot.z);
+          mesh.rotation.y = spot.ry;
+          group.add(mesh);
+        }
+        scene.add(group);
+        group.updateMatrixWorld(true);
+        house = group;
+        houseBox = null;
+        blocks = [];
+        const corner = new THREE.Vector3();
+        const pushBlock = (cx, cz, hx, hz) => {
+          const corners = [
+            [cx - hx, cz - hz],
+            [cx + hx, cz - hz],
+            [cx - hx, cz + hz],
+            [cx + hx, cz + hz]
+          ];
+          let minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity;
+          for (const [x, z] of corners) {
+            corner.set(x, 0, z);
+            group.localToWorld(corner);
+            minx = Math.min(minx, corner.x);
+            maxx = Math.max(maxx, corner.x);
+            minz = Math.min(minz, corner.z);
+            maxz = Math.max(maxz, corner.z);
+          }
+          blocks.push({ minx, maxx, minz, maxz });
+        };
+        const solid = [
+          ...[1, 2, 4, 5].map((x) => [x, 0, 0.32, 0.16]),
+          ...[1, 2, 4, 5].map((x) => [x, 6, 0.32, 0.16]),
+          ...[1, 2, 4, 5].map((z) => [0, z, 0.16, 0.32]),
+          ...[1, 2, 4, 5].map((z) => [6, z, 0.16, 0.32]),
+          ...[1, 5].map((x) => [x, 3, 0.32, 0.16]),
+          ...[1, 5].map((z) => [3, z, 0.16, 0.32])
+        ];
+        for (const [x, z, hx, hz] of solid) pushBlock(x, z, hx, hz);
+        if (character && blocked(character.position.x, character.position.z)) {
+          character.position.set(0, 0, 12);
+        }
+        placeTargets();
+      });
+    }
+
+    function showHouse(key) {
+      setActive(document.getElementById("house-row"), "btn-" + key);
+      loader.load(houses[key].url, (gltf) => {
+        if (house) scene.remove(house);
+        const model = gltf.scene;
+        model.traverse((obj) => {
+          if (obj.isMesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+          }
+        });
+        scene.add(model);
+        placeHouse(model, houses[key].doorX);
+        house = model;
+      });
+    }
+
+    function playClip(name) {
+      if (!actions[name] || currentClip === name) return;
+      const next = actions[name];
+      next.reset().fadeIn(0.12).play();
+      if (actions[currentClip]) actions[currentClip].fadeOut(0.12);
+      currentClip = name;
+    }
+
+    function blocked(x, z) {
+      if (houseBox) {
+        return x > houseBox.min.x - RADIUS && x < houseBox.max.x + RADIUS &&
+          z > houseBox.min.z - RADIUS && z < houseBox.max.z + RADIUS;
+      }
+      for (const box of blocks) {
+        if (x > box.minx && x < box.maxx && z > box.minz && z < box.maxz) return true;
+      }
+      return false;
+    }
+
+    function moveAxis(x, z) {
+      if (!blocked(x, z)) {
+        character.position.x = x;
+        character.position.z = z;
+        return;
+      }
+      if (!blocked(x, character.position.z)) character.position.x = x;
+      else if (!blocked(character.position.x, z)) character.position.z = z;
+    }
+
+    function setMode(next) {
+      mode = next;
+      setActive(document.getElementById("cam-row"), "cam-" + next);
+      const eye = next === "eye";
+      document.getElementById("cross").hidden = !(playing && eye);
+      viewmodels.forEach((model, i) => { if (model) model.visible = playing && eye && i === gunIndex; });
+      controls.enabled = next === "free";
+      if (character) {
+        character.traverse((obj) => {
+          if (obj.isMesh) obj.visible = !eye;
+        });
+      }
+      if (next === "free" && character) {
+        if (document.pointerLockElement) document.exitPointerLock();
+        controls.target.set(0, 2, -2);
+        camera.position.set(18, 16, 16);
+        controls.update();
+      }
+      if (next === "eye") camPitch = 0;
+      if (next === "follow") camPitch = 0.35;
+    }
+
+    loader.load("models/hero.glb", (gltf) => {
+      character = gltf.scene;
+      character.position.set(0, 0, 12);
+      character.rotation.y = Math.PI;
+      character.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+          obj.frustumCulled = false;
+          obj.visible = mode !== "eye";
+        }
+        if (obj.name === "mixamorig:Head") head = obj;
+      });
+      scene.add(character);
+      mixer = new THREE.AnimationMixer(character);
+      for (const clip of gltf.animations) {
+        const action = mixer.clipAction(clip);
+        if (clip.name === "jump") {
+          action.setLoop(THREE.LoopOnce, 1);
+          action.clampWhenFinished = true;
+        } else if (clip.name === "fall") {
+          action.setLoop(THREE.LoopRepeat, Infinity);
+        } else {
+          action.setLoop(THREE.LoopRepeat, Infinity);
+        }
+        actions[clip.name] = action;
+      }
+      playClip("idle");
+    });
+
+    function playSound(kind) {
+      if (!soundOn) return;
+      const src = kind === "step" ? audio.step[stepFlip] : audio[kind];
+      if (!src) return;
+      const node = src.cloneNode();
+      node.volume = kind === "step" ? 0.35 : 0.5;
+      node.play().catch(() => {});
+    }
+
+    function look(dx, dy) {
+      camYaw -= dx * 0.0024;
+      camPitch -= dy * 0.002;
+      const limit = mode === "eye" ? 1.25 : 1.05;
+      const min = mode === "eye" ? -1.15 : 0.05;
+      camPitch = Math.max(min, Math.min(limit, camPitch));
+    }
+
+    function selectGun(index) {
+      gunIndex = (index + guns.length) % guns.length;
+      viewmodels.forEach((model, i) => { model.visible = i === gunIndex && mode === "eye"; });
+      const label = document.getElementById("gunname");
+      label.textContent = guns[gunIndex].name;
+      label.hidden = !playing;
+    }
+
+    function shoot() {
+      if (!playing || mode === "free") return;
+      const now = performance.now() / 1000;
+      const gun = guns[gunIndex];
+      if (now - lastShot < gun.delay) return;
+      lastShot = now;
+      playSound(gun.sound);
+      const model = viewmodels[gunIndex];
+      if (model) model.userData.kick = 0.08;
+      raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+      const hits = raycaster.intersectObjects(scene.children, true);
+      for (const hit of hits) {
+        if (!hit.object.visible) continue;
+        let node = hit.object;
+        let skip = false;
+        while (node) {
+          if (node === character || node === camera || viewmodels.includes(node)) skip = true;
+          if (node.userData && node.userData.target) break;
+          node = node.parent;
+        }
+        if (skip) continue;
+        const spark = new THREE.Mesh(
+          new THREE.SphereGeometry(0.06, 6, 6),
+          new THREE.MeshBasicMaterial({ color: 0xffe082 })
+        );
+        spark.position.copy(hit.point);
+        scene.add(spark);
+        setTimeout(() => scene.remove(spark), 180);
+        if (node && node.userData && node.userData.target) {
+          node.userData.hp -= 1;
+          node.scale.multiplyScalar(0.92);
+          if (node.userData.hp <= 0) scene.remove(node);
+        }
+        break;
+      }
+    }
+
+    let targetsPlaced = false;
+    function placeTargets() {
+      if (targetsPlaced) return;
+      targetsPlaced = true;
+      const paint = document.createElement("canvas");
+      paint.width = paint.height = 256;
+      const brush = paint.getContext("2d");
+      ["#f4f1ea", "#c0392b", "#f4f1ea", "#c0392b", "#f1c40f"].forEach((color, i) => {
+        brush.fillStyle = color;
+        brush.beginPath();
+        brush.arc(128, 128, 120 - i * 22, 0, Math.PI * 2);
+        brush.fill();
+      });
+      const face = new THREE.MeshBasicMaterial({
+        map: new THREE.CanvasTexture(paint),
+        side: THREE.DoubleSide
+      });
+      const board = new THREE.CircleGeometry(0.9, 40);
+      [[0, 1.55, 7], [-3.2, 1.55, 5.2], [3.2, 1.55, 5.2]].forEach(([x, y, z]) => {
+        const target = new THREE.Mesh(board, face);
+        target.position.set(x, y, z);
+        target.userData.target = true;
+        target.userData.hp = 3;
+        scene.add(target);
+      });
+    }
+
+    guns.forEach((gun, index) => {
+      loader.load(gun.file, (gltf) => {
+        const model = gltf.scene;
+        model.scale.setScalar(gun.scale);
+        model.position.set(0.24, -0.22, -0.48);
+        model.rotation.y = Math.PI;
+        model.visible = false;
+        model.traverse((obj) => { if (obj.isMesh) obj.frustumCulled = false; });
+        camera.add(model);
+        viewmodels[index] = model;
+        if (playing && index === gunIndex) model.visible = mode === "eye";
+      });
+    });
+    scene.add(camera);
+
+    addEventListener("keydown", (e) => {
+      keys[e.code] = true;
+      if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
+      if (!playing) return;
+      if (e.code === "KeyQ" || e.code === "Digit2") selectGun(gunIndex + 1);
+      if (e.code === "Digit1") selectGun(0);
+    });
+    addEventListener("keyup", (e) => {
+      keys[e.code] = false;
+      if (e.code === "KeyF" || e.button === 0) firing = false;
+    });
+    addEventListener("mousedown", (e) => {
+      if (!playing || mobile || e.button !== 0 || mode === "free") return;
+      if (document.pointerLockElement !== renderer.domElement) renderer.domElement.requestPointerLock();
+      firing = true;
+      shoot();
+    });
+    addEventListener("mouseup", () => { firing = false; });
+    addEventListener("mousemove", (e) => {
+      if (!playing || document.pointerLockElement !== renderer.domElement || mode === "free") return;
+      look(e.movementX, e.movementY);
+    });
+
+    const stick = document.getElementById("stick");
+    const knob = document.getElementById("knob");
+    stick.addEventListener("pointerdown", (e) => {
+      stick.setPointerCapture(e.pointerId);
+      joy.active = true;
+      joy.dx = 0;
+      joy.dy = 0;
+    });
+    stick.addEventListener("pointermove", (e) => {
+      if (!joy.active) return;
+      const rect = stick.getBoundingClientRect();
+      const x = Math.max(-1, Math.min(1, (e.clientX - rect.left - rect.width / 2) / (rect.width / 2)));
+      const y = Math.max(-1, Math.min(1, (e.clientY - rect.top - rect.height / 2) / (rect.height / 2)));
+      joy.dx = x;
+      joy.dy = y;
+      knob.style.left = (44 + x * 36) + "px";
+      knob.style.top = (44 + y * 36) + "px";
+    });
+    function endStick() {
+      joy.active = false;
+      joy.dx = 0;
+      joy.dy = 0;
+      knob.style.left = "44px";
+      knob.style.top = "44px";
+    }
+    stick.addEventListener("pointerup", endStick);
+    stick.addEventListener("pointercancel", endStick);
+
+    let lookId = null;
+    renderer.domElement.addEventListener("pointerdown", (e) => {
+      if (!playing || !mobile || e.clientX < innerWidth * 0.42) return;
+      lookId = e.pointerId;
+      renderer.domElement.setPointerCapture(e.pointerId);
+    });
+    renderer.domElement.addEventListener("pointermove", (e) => {
+      if (lookId !== e.pointerId) return;
+      look(e.movementX * 1.7, e.movementY * 1.7);
+    });
+    renderer.domElement.addEventListener("pointerup", (e) => {
+      if (lookId === e.pointerId) lookId = null;
+    });
+    document.getElementById("btn-fire").addEventListener("pointerdown", (e) => { e.preventDefault(); firing = true; shoot(); });
+    document.getElementById("btn-fire").addEventListener("pointerup", () => { firing = false; });
+    document.getElementById("btn-fire").addEventListener("pointerleave", () => { firing = false; });
+    document.getElementById("btn-jump").addEventListener("pointerdown", (e) => { e.preventDefault(); keys.Space = true; });
+    document.getElementById("btn-jump").addEventListener("pointerup", () => { keys.Space = false; });
+    document.getElementById("btn-swap").addEventListener("pointerdown", (e) => { e.preventDefault(); selectGun(gunIndex + 1); });
+
+    document.getElementById("start").onclick = () => {
+      playing = true;
+      document.getElementById("menu").hidden = true;
+      document.getElementById("cross").hidden = mode !== "eye";
+      document.getElementById("gunname").hidden = false;
+      selectGun(gunIndex);
+      if (!mobile && mode !== "free") renderer.domElement.requestPointerLock();
+    };
+    document.getElementById("controls-btn").onclick = () => {
+      const panel = document.getElementById("controls-panel");
+      panel.hidden = !panel.hidden;
+    };
+    document.getElementById("sound-btn").onclick = () => {
+      soundOn = !soundOn;
+      document.getElementById("sound-btn").textContent = soundOn ? "Ovoz: yoniq" : "Ovoz: o‘chiq";
+    };
+
+    document.getElementById("btn-b").onclick = () => showHouse("b");
+    document.getElementById("btn-k").onclick = () => showHouse("k");
+    document.getElementById("btn-mini").onclick = () => showHouse("mini");
+    document.getElementById("cam-follow").onclick = () => setMode("follow");
+    document.getElementById("cam-eye").onclick = () => setMode("eye");
+    document.getElementById("cam-free").onclick = () => setMode("free");
+    document.getElementById("btn-castle").onclick = () => showCastle();
+
+    addEventListener("resize", () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+
+    function frame(dt) {
+      if (!playing) {
+        camera.position.set(0, 3.2, 18);
+        camera.lookAt(0, 1.6, 2);
+        return;
+      }
+      if (!character) {
+        camera.position.set(8, 5, 12);
+        camera.lookAt(0, 1.5, 0);
+        return;
+      }
+      if (firing) shoot();
+
+      const forward = new THREE.Vector3(Math.sin(camYaw), 0, Math.cos(camYaw));
+      const right = new THREE.Vector3(-forward.z, 0, forward.x);
+      let ix = 0;
+      let iz = 0;
+      if (mode === "free") {
+        const look = new THREE.Vector3();
+        camera.getWorldDirection(look);
+        look.y = 0;
+        if (look.lengthSq() > 0.0001) look.normalize();
+        const side = new THREE.Vector3().crossVectors(look, new THREE.Vector3(0, 1, 0));
+        if (keys.KeyW || keys.ArrowUp) { ix += look.x; iz += look.z; }
+        if (keys.KeyS || keys.ArrowDown) { ix -= look.x; iz -= look.z; }
+        if (keys.KeyD || keys.ArrowRight) { ix += side.x; iz += side.z; }
+        if (keys.KeyA || keys.ArrowLeft) { ix -= side.x; iz -= side.z; }
+      } else {
+        if (keys.KeyW || keys.ArrowUp) { ix += forward.x; iz += forward.z; }
+        if (keys.KeyS || keys.ArrowDown) { ix -= forward.x; iz -= forward.z; }
+        if (keys.KeyD || keys.ArrowRight) { ix += right.x; iz += right.z; }
+        if (keys.KeyA || keys.ArrowLeft) { ix -= right.x; iz -= right.z; }
+        if (Math.hypot(joy.dx, joy.dy) > 0.15) {
+          ix += right.x * joy.dx - forward.x * joy.dy;
+          iz += right.z * joy.dx - forward.z * joy.dy;
+        }
+      }
+
+      const moving = ix * ix + iz * iz > 0.0001;
+      const running = moving && (keys.ShiftLeft || keys.ShiftRight);
+      if (moving) {
+        const len = Math.hypot(ix, iz);
+        const speed = running ? RUN : WALK;
+        const nx = character.position.x + (ix / len) * speed * dt;
+        const nz = character.position.z + (iz / len) * speed * dt;
+        moveAxis(Math.max(-40, Math.min(40, nx)), Math.max(-40, Math.min(40, nz)));
+        const face = Math.atan2(ix, iz);
+        if (mode === "eye") character.rotation.y = camYaw;
+        else character.rotation.y = face;
+      } else if (mode === "eye") {
+        character.rotation.y = camYaw;
+      }
+
+      const jumpEdge = !!keys.Space && !spaceWas;
+      spaceWas = !!keys.Space;
+      if (jumpEdge && grounded) {
+        vy = JUMP;
+        grounded = false;
+      }
+      vy -= GRAVITY * dt;
+      character.position.y += vy * dt;
+      if (character.position.y <= 0) {
+        character.position.y = 0;
+        vy = 0;
+        grounded = true;
+      }
+
+      if (moving && grounded) {
+        stepTime += dt;
+        if (stepTime > (running ? 0.28 : 0.46)) {
+          stepTime = 0;
+          stepFlip = 1 - stepFlip;
+          playSound("step");
+        }
+      } else {
+        stepTime = 0;
+      }
+
+      viewmodels.forEach((model) => {
+        if (!model) return;
+        model.userData.kick = (model.userData.kick || 0) * Math.exp(-dt * 14);
+        model.position.z = -0.48 - (model.userData.kick || 0);
+      });
+
+      if (mixer) {
+        if (!grounded) playClip(vy > 0 ? "jump" : "fall");
+        else if (running) playClip("run");
+        else if (moving) playClip("walk");
+        else playClip("idle");
+        mixer.update(dt);
+      }
+
+      const px = character.position.x;
+      const py = character.position.y;
+      const pz = character.position.z;
+      sun.target.position.set(px, 0, pz);
+      sun.position.set(px + 14, 22, pz + 10);
+
+      if (mode === "follow") {
+        const dist = 4.6;
+        const horiz = Math.cos(camPitch);
+        camPos.set(
+          px - Math.sin(camYaw) * dist * horiz,
+          py + 1.55 + Math.sin(camPitch) * dist,
+          pz - Math.cos(camYaw) * dist * horiz
+        );
+        if (houseBox && houseBox.containsPoint(camPos)) {
+          camPos.lerp(new THREE.Vector3(px, py + 1.6, pz), 0.45);
+        }
+        camera.position.copy(camPos);
+        camera.lookAt(px, py + 1.25, pz);
+      } else if (mode === "eye") {
+        if (head) head.getWorldPosition(eyePos);
+        else eyePos.set(px, py + 1.55, pz);
+        const pitch = camPitch;
+        const dir = new THREE.Vector3(
+          Math.sin(camYaw) * Math.cos(pitch),
+          Math.sin(pitch),
+          Math.cos(camYaw) * Math.cos(pitch)
+        );
+        camera.position.copy(eyePos);
+        lookAt.copy(eyePos).add(dir);
+        camera.lookAt(lookAt);
+      } else {
+        controls.target.set(px, py + 1.15, pz);
+        controls.update();
+      }
+    }
+
+    showCastle();
+    renderer.setAnimationLoop(() => {
+      const dt = Math.min(clock.getDelta(), 0.05);
+      frame(dt);
+      renderer.render(scene, camera);
+    });
+  </script>
+<script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("service-worker.js"));
+    }
+  </script>
+</body>
+</html>
